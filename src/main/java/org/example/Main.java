@@ -21,7 +21,7 @@ public class Main {
         SwingUtilities.invokeLater(() -> zeigeAnmeldeFenster());
     }
 
-    // --- FENSTER 1: DAS ERWEITERTE ANMELDE-FENSTER ---
+    // --- FENSTER 1: DAS ZENTRALE ANMELDE-FENSTER ---
     private static void zeigeAnmeldeFenster() {
         JFrame frame = new JFrame("Streamify - Zentrales Login");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -34,7 +34,6 @@ public class Main {
         JTextField nameField = new JTextField();
         JTextField passwortField = new JTextField();
 
-        // Dropdown-Auswahl für die Rolle
         String[] rollen = {"Standard-Nutzer", "Künstler", "Administrator"};
         JComboBox<String> rollenBox = new JComboBox<>(rollen);
 
@@ -46,7 +45,7 @@ public class Main {
         panel.add(passwortField);
         panel.add(new JLabel("Ihre Rolle:"));
         panel.add(rollenBox);
-        panel.add(new JLabel("")); // Platzhalter
+        panel.add(new JLabel(""));
         panel.add(loginBtn);
 
         loginBtn.addActionListener(e -> {
@@ -88,11 +87,11 @@ public class Main {
                         }
                     }
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(frame, "Fehler: " + ex.getMessage(), "Fehler", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(frame, "Fehler: Das Passwort muss eine Zahl sein!", "Fehler", JOptionPane.ERROR_MESSAGE);
                 }
             }
 
-            // 3. KÜNSTLER LOGIN (Nutzt Name und die Künstler-ID als Passwort)
+            // 3. KÜNSTLER LOGIN
             if (gewaehlteRolle.equals("Künstler")) {
                 String sql = "SELECT ID FROM Künstler WHERE Name = ? AND ID = ?";
                 try (Connection conn = DriverManager.getConnection(DB_URL);
@@ -123,11 +122,16 @@ public class Main {
     private static void oeffneNutzerInterface() {
         JFrame frame = new JFrame("Streamify - Nutzerbereich (" + eingeloggterName + ")");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(450, 300);
+        frame.setSize(450, 350);
         frame.setLocationRelativeTo(null);
 
         JPanel panel = new JPanel(new BorderLayout(10, 10));
         panel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
+
+        // Menüzeile oben für den Logout-Button
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JButton logoutBtn = new JButton("Ausloggen");
+        topPanel.add(logoutBtn);
 
         JTextArea infoArea = new JTextArea("Willkommen! Klicken Sie auf 'Profil laden'...");
         infoArea.setEditable(false);
@@ -142,6 +146,14 @@ public class Main {
         untenPanel.add(new JLabel(" Neuer Name:", SwingConstants.RIGHT));
         untenPanel.add(nameField);
         untenPanel.add(aendernButton);
+
+        // LOGOUT LOGIK
+        logoutBtn.addActionListener(e -> {
+            eingeloggteId = -1;
+            eingeloggterName = "";
+            frame.dispose(); // Aktuelles Fenster schließen
+            zeigeAnmeldeFenster(); // Zurück zum Login
+        });
 
         ladenButton.addActionListener(e -> {
             String sql = "SELECT ID, Name, Email FROM Nutzer WHERE ID = ?";
@@ -171,27 +183,32 @@ public class Main {
             } catch (SQLException ex) { infoArea.setText("Fehler: " + ex.getMessage()); }
         });
 
+        panel.add(topPanel, BorderLayout.NORTH);
         panel.add(scrollPane, BorderLayout.CENTER);
         panel.add(untenPanel, BorderLayout.SOUTH);
         frame.add(panel);
         frame.setVisible(true);
     }
 
-    // --- FENSTER 3: DAS NEUE KÜNSTLER INTERFACE ---
+    // --- FENSTER 3: DAS KÜNSTLER INTERFACE ---
     private static void oeffneKuenstlerInterface() {
         JFrame frame = new JFrame("Streamify - Künstler-Studio (" + eingeloggterName + ")");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(500, 400);
+        frame.setSize(500, 450);
         frame.setLocationRelativeTo(null);
 
         JPanel panel = new JPanel(new BorderLayout(10, 10));
         panel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
+        // Menüzeile oben für den Logout-Button
+        JPanel topPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JButton logoutBtn = new JButton("Ausloggen");
+        topPanel.add(logoutBtn);
+
         JTextArea infoArea = new JTextArea("Künstler-Modus geladen. Hier können Sie Ihre Songs verwalten.");
         infoArea.setEditable(false);
         JScrollPane scrollPane = new JScrollPane(infoArea);
 
-        // Formular zum Hinzufügen von Songs
         JPanel uploadPanel = new JPanel(new GridLayout(4, 2, 5, 5));
         JTextField songNameField = new JTextField();
         JTextField albumIdField = new JTextField();
@@ -208,7 +225,14 @@ public class Main {
         uploadPanel.add(statsBtn);
         uploadPanel.add(uploadBtn);
 
-        // Logik: Statistiken des Künstlers abrufen
+        // LOGOUT LOGIK
+        logoutBtn.addActionListener(e -> {
+            eingeloggteId = -1;
+            eingeloggterName = "";
+            frame.dispose();
+            zeigeAnmeldeFenster();
+        });
+
         statsBtn.addActionListener(e -> {
             String sql = "SELECT * FROM Künstler WHERE ID = ?";
             try (Connection conn = DriverManager.getConnection(DB_URL);
@@ -225,7 +249,6 @@ public class Main {
             } catch (SQLException ex) { infoArea.setText("Fehler: " + ex.getMessage()); }
         });
 
-        // Logik: Song als Künstler hinzufügen (Künstler-ID wird automatisch gesetzt!)
         uploadBtn.addActionListener(e -> {
             String songName = songNameField.getText().trim();
             String albumId = albumIdField.getText().trim();
@@ -240,37 +263,37 @@ public class Main {
             String sqlUpdateKuenstler = "UPDATE Künstler SET \"Anzahl Songs\" = \"Anzahl Songs\" + 1 WHERE ID = ?";
 
             try (Connection conn = DriverManager.getConnection(DB_URL)) {
-                conn.setAutoCommit(false); // Transaktion starten
-
+                conn.setAutoCommit(false);
                 try (PreparedStatement pstmt1 = conn.prepareStatement(sqlInsert);
                      PreparedStatement pstmt2 = conn.prepareStatement(sqlUpdateKuenstler)) {
 
                     pstmt1.setString(1, songName);
                     pstmt1.setString(2, albumId);
                     pstmt1.setInt(3, Integer.parseInt(laengeStr));
-                    pstmt1.setString(4, String.valueOf(eingeloggteId)); // Verknüpft den Song fest mit DIESEM Künstler
+                    pstmt1.setString(4, String.valueOf(eingeloggteId));
                     pstmt1.executeUpdate();
 
                     pstmt2.setInt(1, eingeloggteId);
                     pstmt2.executeUpdate();
 
-                    conn.commit(); // Speichern
-                    infoArea.setText("Erfolg: Der Song '" + songName + "' wurde unter Ihrer Künstler-ID (" + eingeloggteId + ") registriert!");
+                    conn.commit();
+                    infoArea.setText("Erfolg: Der Song '" + songName + "' wurde registriert!");
                     songNameField.setText(""); albumIdField.setText(""); laengeField.setText("");
                 } catch (Exception ex) {
                     conn.rollback();
-                    infoArea.setText("Fehler beim Hinzufügen: " + ex.getMessage());
+                    infoArea.setText("Fehler: " + ex.getMessage());
                 }
             } catch (SQLException ex) { infoArea.setText("Datenbankfehler: " + ex.getMessage()); }
         });
 
+        panel.add(topPanel, BorderLayout.NORTH);
         panel.add(scrollPane, BorderLayout.CENTER);
         panel.add(uploadPanel, BorderLayout.SOUTH);
         frame.add(panel);
         frame.setVisible(true);
     }
 
-    // --- FENSTER 4: DAS MÄCHTIGE ADMIN INTERFACE (ALLES HINZUFÜGEN & ÄNDERN) ---
+    // --- FENSTER 4: DAS ADMIN INTERFACE ---
     private static void oeffneAdminInterface() {
         JFrame frame = new JFrame("Streamify - Super-Admin-Zentrale");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -280,20 +303,24 @@ public class Main {
         JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
         mainPanel.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        JTextArea ausgabeArea = new JTextArea("Admin-Modus aktiv. Sie können alle Tabellen einsehen und Daten manipulieren.");
+        JTextArea ausgabeArea = new JTextArea("Admin-Modus aktiv.");
         ausgabeArea.setEditable(false);
         ausgabeArea.setFont(new Font("Monospaced", Font.PLAIN, 12));
         JScrollPane scrollPane = new JScrollPane(ausgabeArea);
 
-        // Admin-Aktionen (Oben)
-        JPanel topPanel = new JPanel(new GridLayout(1, 2, 10, 10));
+        // Oben: Datenknöpfe + Logout-Knopf nebeneinander
+        JPanel topPanel = new JPanel(new BorderLayout(5, 5));
+        JPanel leftTopPanel = new JPanel(new GridLayout(1, 2, 10, 10));
         JButton songsBtn = new JButton("Alle Songs anzeigen");
         JButton nutzerBtn = new JButton("Alle Nutzer anzeigen");
-        topPanel.add(songsBtn); topPanel.add(nutzerBtn);
+        leftTopPanel.add(songsBtn); leftTopPanel.add(nutzerBtn);
 
-        // Admin-Formular zum Hinzufügen von Künstlern (Unten)
+        JButton logoutBtn = new JButton("Ausloggen");
+        topPanel.add(leftTopPanel, BorderLayout.CENTER);
+        topPanel.add(logoutBtn, BorderLayout.EAST);
+
         JPanel adminCrudPanel = new JPanel(new GridLayout(5, 2, 5, 5));
-        adminCrudPanel.setBorder(BorderFactory.createTitledBorder("Admin-Werkzeuge: Neuen Künstler / Eintrag anlegen"));
+        adminCrudPanel.setBorder(BorderFactory.createTitledBorder("Admin-Werkzeuge"));
 
         JTextField kNameField = new JTextField();
         JTextField kLikesField = new JTextField();
@@ -306,14 +333,19 @@ public class Main {
         adminCrudPanel.add(kNameField);
         adminCrudPanel.add(new JLabel("Start-Likes (Zahl):"));
         adminCrudPanel.add(kLikesField);
-        adminCrudPanel.add(new JLabel("")); // Platzhalter
+        adminCrudPanel.add(new JLabel(""));
         adminCrudPanel.add(addKuenstlerBtn);
         adminCrudPanel.add(new JLabel("Nutzer-ID zum Löschen:"));
         adminCrudPanel.add(delNutzerIdField);
-        adminCrudPanel.add(new JLabel("")); // Platzhalter
+        adminCrudPanel.add(new JLabel(""));
         adminCrudPanel.add(delNutzerBtn);
 
-        // Logik: Songs anzeigen
+        // LOGOUT LOGIK FOR ADMIN
+        logoutBtn.addActionListener(e -> {
+            frame.dispose();
+            zeigeAnmeldeFenster();
+        });
+
         songsBtn.addActionListener(e -> {
             String sql = "SELECT * FROM Songs";
             StringBuilder sb = new StringBuilder("=== ALLE SONGS IN DER DATENBANK ===\n");
@@ -327,7 +359,6 @@ public class Main {
             } catch (SQLException ex) { ausgabeArea.setText("Fehler: " + ex.getMessage()); }
         });
 
-        // Logik: Nutzer anzeigen
         nutzerBtn.addActionListener(e -> {
             String sql = "SELECT * FROM Nutzer";
             StringBuilder sb = new StringBuilder("=== ALLE NUTZER ===\n");
@@ -340,7 +371,6 @@ public class Main {
             } catch (SQLException ex) { ausgabeArea.setText("Fehler: " + ex.getMessage()); }
         });
 
-        // Admin-Logik: Neuen Künstler hinzufügen
         addKuenstlerBtn.addActionListener(e -> {
             String kName = kNameField.getText().trim();
             String kLikes = kLikesField.getText().trim();
@@ -351,12 +381,11 @@ public class Main {
                 pstmt.setString(1, kName);
                 pstmt.setInt(2, Integer.parseInt(kLikes));
                 pstmt.executeUpdate();
-                ausgabeArea.setText("Erfolg: Künstler '" + kName + "' wurde erfolgreich von Admin angelegt!");
+                ausgabeArea.setText("Erfolg: Künstler '" + kName + "' wurde angelegt!");
                 kNameField.setText(""); kLikesField.setText("");
             } catch (Exception ex) { ausgabeArea.setText("Fehler: " + ex.getMessage()); }
         });
 
-        // Admin-Logik: Nutzer löschen
         delNutzerBtn.addActionListener(e -> {
             String idStr = delNutzerIdField.getText().trim();
             if (idStr.isEmpty()) return;
@@ -365,8 +394,8 @@ public class Main {
             try (Connection conn = DriverManager.getConnection(DB_URL); PreparedStatement pstmt = conn.prepareStatement(sql)) {
                 pstmt.setInt(1, Integer.parseInt(idStr));
                 int rows = pstmt.executeUpdate();
-                if (rows > 0) ausgabeArea.setText("Erfolg: Nutzer mit ID " + idStr + " wurde gelöscht.");
-                else ausgabeArea.setText("Fehler: Keine Nutzer-ID " + idStr + " gefunden.");
+                if (rows > 0) ausgabeArea.setText("Erfolg: Nutzer mit ID " + idStr + " gelöscht.");
+                else ausgabeArea.setText("Fehler: Keine ID " + idStr + " gefunden.");
                 delNutzerIdField.setText("");
             } catch (Exception ex) { ausgabeArea.setText("Fehler: " + ex.getMessage()); }
         });
